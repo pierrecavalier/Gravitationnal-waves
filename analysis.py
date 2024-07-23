@@ -1,6 +1,7 @@
 import numpy as np
 import copy
-from scipy.signal import find_peaks
+from scipy.signal import find_peaks, filtfilt, welch
+import matplotlib.pyplot as plt
 
 def plot_spectrogram(psd, ax, title = None, find_peak = False, threshold = 1, peak_line = '', v_line = [], x_lim = [], y_lim = []):
     '''
@@ -212,3 +213,114 @@ def plot_fft(fftdata, fftfreq, ax, title = None, find_peak = False, threshold = 
     
     return
 
+def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 16384, duration = 4096, steps = False):
+    '''
+    Generate a list of peaks with the frequency, the Q factor and the amplitude of the peak.
+
+    Parameters
+    ----------
+    - frequency_tab: array
+        The frequencies of the peaks.
+
+    - Q_tab: array
+        The Q factors of the peaks.
+
+    - amplitude_tab: array
+        The amplitudes of the peaks in dB.
+
+    - correction (optional): bool
+        A boolean indicating whether to correct the frequency factor of the peaks with linear regression appoximation.
+
+    - fs (optional): int
+        The sampling frequency in Hertz.
+
+    - duration (optional): int
+        The duration of the data in seconds.
+
+    - steps (optional): bool
+        A boolean indicating whether to show intermediate steps.
+        Careful, it might take a while
+
+    Returns
+    -------
+    signal: array
+        The signal of the peaks with random noise
+
+    a plot of the PSD of the signal with the peaks and the "subsignals" for every peak in frequency if steps is True.
+    '''
+    
+    _, slope, intercept = np.loadtxt("shift/coeff.txt")
+
+    T = 1 / fs
+    T2 = np.power(T, 2)
+
+    signal = 1e-8*np.random.randn(duration*fs)
+    
+    res = 2**21
+
+    f, Pxx = welch(signal, fs=fs, nperseg = res)
+
+    average = np.mean(Pxx)/10 #Setting the noise to 10dB
+
+    counter = 0
+    if steps:
+        fig = plt.figure(figsize=(30, 9))
+        Pxx_dB = 10 * np.log10(Pxx / average)
+        plt.plot(f, Pxx_dB, label = 'Base noise', linewidth=0.5, color = "tab:green")
+
+    for i in range(len(frequency_tab)):
+        if correction:
+            w0 = ((1-slope)*frequency_tab[i] - intercept) * 2 * np.pi
+
+        else: 
+            w0 = frequency_tab[i] * 2 * np.pi
+
+        w02 = np.power(w0, 2)
+        Q = Q_tab[i]*1e4
+        amplitude = amplitude_tab[i]
+
+        b = [T2*Q, 2*T2*Q, T2*Q]
+        a = [4*Q + 2*T*w0 + T2*Q*w02, -8*Q + 2*T2*Q*w02, 4*Q - 2*T*w0 + T2*Q*w02]
+
+        noise = np.random.randn(duration*fs)
+
+        fsignal = filtfilt(b, a, noise)
+
+        f, Pxx = welch(fsignal, fs=fs, nperseg = res)
+
+
+        max_psd = np.max(Pxx)
+        modulator = np.sqrt(np.power(10, amplitude/10 - np.log10(max_psd/average)))
+        fsignal *= modulator
+
+
+        if steps:
+            f, Pxx = welch(fsignal, fs=fs, nperseg = res) 
+            Pxx_dB = 10 * np.log10(Pxx / average)
+            peaks, _ = find_peaks(Pxx_dB, height=30)
+            counter += len(peaks)
+
+            if i == 0:
+                plt.plot(f[peaks], Pxx_dB[peaks], "x", color = "tab:red", label = "Peak on one independant signal")
+                plt.plot(f, Pxx_dB, color = "tab:orange", linewidth=0.5, linestyle = '--', label = "One independant signal")
+
+            else:
+                plt.plot(f[peaks], Pxx_dB[peaks], "x", color = "tab:red")
+                plt.plot(f, Pxx_dB, color = "tab:orange", linewidth=0.5, linestyle = '--')
+
+        signal += fsignal
+
+    if steps:
+        f, Pxx = welch(signal, fs=fs, nperseg = res)
+        Pxx_dB = 10 * np.log10(Pxx / average)
+        plt.plot(f, Pxx_dB, color = "tab:blue", linewidth=0.8, label = 'Final signal')
+        plt.xlim(frequency_tab[np.argmin(frequency_tab)] - 2, frequency_tab[np.argmax(frequency_tab)] + 2)
+        plt.xlabel('Frequency [Hz]')
+        plt.ylabel('PSD [dB]')
+        plt.ylim(-5, np.max(amplitude_tab) + 5)
+        plt.legend()
+        plt.title(f"Peaks found: {counter} - Total peaks: {len(frequency_tab)}")
+        plt.grid()
+        plt.show()    
+
+    return signal, average
