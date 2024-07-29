@@ -254,11 +254,13 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
     T = 1 / fs
     T2 = np.power(T, 2)
 
-    signal = 1e-8*np.random.randn(duration*fs)
+    base_noise = 1e-8*np.random.randn(duration*fs)
     
+    signal = np.zeros_like(base_noise)
+
     res = 2**21
 
-    f, Pxx = welch(signal, fs=fs, nperseg = res)
+    f, Pxx = welch(base_noise, fs=fs, nperseg = res)
 
     average = np.mean(Pxx)/10 #Setting the noise to 10dB
 
@@ -311,7 +313,7 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
         signal += fsignal
 
     if steps:
-        f, Pxx = welch(signal, fs=fs, nperseg = res)
+        f, Pxx = welch(signal+base_noise, fs=fs, nperseg = res)
         Pxx_dB = 10 * np.log10(Pxx / average)
         plt.plot(f, Pxx_dB, color = "tab:blue", linewidth=0.8, label = 'Final signal')
         plt.xlim(frequency_tab[np.argmin(frequency_tab)] - 2, frequency_tab[np.argmax(frequency_tab)] + 2)
@@ -323,4 +325,4 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
         plt.grid()
         plt.show()    
 
-    return signal, average
+    return signal, base_noise, average
