@@ -1,8 +1,356 @@
 import numpy as np
 import copy
-from scipy.signal import find_peaks, filtfilt, welch
+from scipy.signal import find_peaks, filtfilt, stft, welch
 import matplotlib.pyplot as plt
+from numpy.fft import fft, fftfreq, fftshift
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+import scipy.stats as ss
 
+
+class ViewSignal():
+    """
+    A class to view the signal in different ways namely:
+    - plot: plot the signal
+    - phase: plot the phase of the signal
+    - stft: plot the Short Time Fourier Transform of the signal
+    - psd: plot the Power Spectral Density of the signal
+    - fft: plot the Fast Fourier Transform of the signal
+    """
+    def __init__(self, signal, fs = 16384):
+        self.signal = signal
+        self.fs = fs
+        self.duration = len(signal)/fs
+        self.time = np.linspace(0, self.duration, len(signal))
+
+    def summary(self, nperseg=256, noverlap=0):
+        fig, ax = plt.subplots(3, 2, figsize=(15, 10))
+        dic = {}
+
+        self.plot(ax[0, 0])
+        self.phase(ax[0, 1])
+        axe, f, t, Zxx = self.stft(ax=ax[1, 0], fig=fig)
+        dic['stft'] = {'f': f, 't': t, 'Zxx': Zxx}
+        f, psd = self.psd(ax=ax[1, 1])
+        dic['psd'] = {'f': f, 'Pxx': psd}
+        f, y = self.fft(ax[2, 0])
+        dic['fft'] = {'f': f, 'y': y}
+        
+        fig.subplots_adjust(hspace=0.5)
+        plt.show()
+        return dic
+
+    def plot(self, ax = None):
+        if not ax:
+            fig, ax = plt.subplots()
+        
+
+        ax.plot(self.time, self.signal)
+        ax.set_title('Signal')
+        ax.set_ylabel('Amplitude')
+        ax.set_xlabel('Samples')
+        ax.grid(True)
+
+    def phase(self, ax = None):
+        if not ax:
+            fig, ax = plt.subplots()
+        
+        ax.plot(self.time, np.angle(self.signal))
+        ax.set_title('Phase')
+        ax.set_ylabel('Phase [radians]')
+        ax.set_xlabel('Samples')
+        ax.grid(True)
+
+        return ax
+
+    def stft(self, nperseg=256, noverlap=0, ax = None, fig = None):
+        f, t, Zxx = stft(self.signal, fs=self.fs, nperseg=nperseg, noverlap=noverlap)
+        
+        if not ax:
+            fig, ax = plt.subplots()
+            
+        axes = ax.pcolormesh(t, f, np.abs(Zxx), shading='gouraud')
+        plt.colorbar(axes)
+        ax.set_title('STFT Magnitude')
+        ax.set_ylabel('Frequency [Hz]')
+        ax.set_xlabel('Time [sec]')
+        ax.grid(True)
+
+        return ax, f, t, Zxx
+
+    def psd(self, nperseg=256, noverlap=0, ax = None):
+        f, Pxx = welch(self.signal, fs=self.fs, nperseg=nperseg, noverlap=noverlap)
+
+        if not ax:
+            fig, ax = plt.subplots()
+        
+        ax.plot(f, 10*np.log10(Pxx))
+        ax.set_title('PSD')
+        ax.set_ylabel('Power/Frequency [dB/Hz]')
+        ax.set_xlabel('Frequency [Hz]')
+        ax.grid(True)
+
+        return f, Pxx
+
+    def fft(self, ax = None, plotting = True):
+        N = len(self.signal)
+        T = 1/self.fs
+        yf = fft(self.signal)
+        xf = fftfreq(N, T)
+        xf = fftshift(xf)
+        yplot = fftshift(yf)
+
+        if plotting:
+            if not ax:
+                fig, ax = plt.subplots()
+
+            ax.plot(xf, 1.0/N * np.abs(yplot))
+            ax.set_title('FFT')
+            ax.set_ylabel('Magnitude')
+            ax.set_xlabel('Frequency [Hz]')
+            ax.grid(True)
+        
+        return xf, yplot
+    
+    def snr(self):
+        xf, yplot = self.fft(plotting = False)
+        SNR = np.max(np.abs(yplot))/np.mean(np.abs(yplot))
+
+        return SNR
+
+class ComparingSignals():
+    """
+    A expansion of class ViewSignal to compare signals in different ways namely:
+    - plot: plot the signal
+    - phase: plot the phase of the signal
+    - stft: plot the Short Time Fourier Transform of the signal
+    - psd: plot the Power Spectral Density of the signal
+    - fft: plot the Fast Fourier Transform of the signal
+    """
+    def __init__(self, signals, fs = 16384, I0 = 1):
+        self.signals = signals
+        self.nb = len(signals)
+        self.I0 = I0
+
+        if type(fs) == int:
+            self.fs = [fs]*len(signals)
+        else:
+            self.fs = fs
+
+        self.durations = [len(signal)/f for signal, f in zip(self.signals, self.fs)]
+        self.time = [np.linspace(0, duration, len(signal)) for signal, duration in zip(self.signals, self.durations)]
+        self.dic = {}
+
+        for i in range(self.nb):
+            self.dic[i] = {}
+
+    def summary(self, nperseg=256, noverlap=0, titles = [], samescale = False):
+        fig, ax = plt.subplots(5, self.nb, figsize=(6*self.nb, 6*self.nb))
+
+        self.plot(ax=ax[0, :], titles=titles, samescale = samescale)
+        self.phase(ax=ax[1, :], titles=titles, samescale = samescale)
+        self.stft(ax=ax[2, :], titles=titles, samescale = samescale)
+        self.psd(ax=ax[3, :], titles=titles, samescale = samescale)
+        self.fft(ax=ax[4, :], titles=titles, samescale = samescale)
+        
+        plt.show()
+
+    def plot(self, ax = None, titles = None, samescale = False):
+        if type(ax) == None:
+            fig, ax = plt.subplots(1, self.nb)
+
+        maxi = 0
+        mini = 0
+        for i, signal, time in zip(range(self.nb), self.signals, self.time):
+            ax[i].plot(time, signal)
+            if type(titles) == None:
+                ax[i].set_title('Signal {}'.format(i+1))
+
+            else:
+                ax[i].set_title(titles[i])
+
+            ax[i].set_ylabel('Amplitude')
+            ax[i].set_xlabel('Times [s]')
+            ax[i].grid(True)
+
+            if np.max(signal) > maxi:
+                maxi = np.max(signal)
+
+            
+            if np.min(signal) < mini:
+                mini = np.min(signal)
+
+        for i in range(self.nb):
+            if samescale:
+                ax[i].set_ylim(mini, maxi)
+
+    def phase(self, ax = None, titles = None, samescale = False):
+        for i, signal, fs in zip(range(self.nb), self.signals, self.fs):
+            
+            N = len(signal)
+            T = 1/fs
+            yf = fft(signal)
+            xf = fftfreq(N, T)
+            xf = fftshift(xf)
+            yplot = fftshift(yf)
+
+            if type(ax) == None:
+                fig, ax = plt.subplots(1, self.nb)
+            
+            if i != 2:
+
+                ax[i].plot(xf, np.unwrap(np.angle(yplot)))
+            
+            if type(titles) == None:
+                ax[i].set_title('Signal {}'.format(i+1))
+
+            else:
+                ax[i].set_title(titles[i])
+
+            ax[i].set_title('Phase of the FFT')
+            ax[i].set_ylabel('Angle [rad]')
+            ax[i].set_xlabel('Frequency [rad]')
+            ax[i].set_xlim(-5, np.max(xf))
+            ax[i].grid(True)
+            dis = 5
+            if i == 1:
+                to_keep = np.unwrap(np.angle(yplot), discont=dis)
+
+            if i == 2:
+                ax[i].plot(xf, np.unwrap(np.angle(yplot), discont=dis), label = "Ground truth")
+                ax[i].plot(xf, to_keep, label = "Scinet", alpha = 0.5)
+                ax[i].legend()
+
+
+            self.dic[i]['angle'] = {'f': xf, 'angle': np.unwrap(np.angle(yplot))}
+
+
+    def stft(self, nperseg=256, noverlap=0, ax = None, titles = None, samescale = False):
+
+        maxi = -np.inf
+        mini = np.inf
+
+        if type(ax) == None:
+            fig, ax = plt.subplots(1, self.nb)
+
+        if samescale:
+            for i, signal, fs in zip(range(self.nb), self.signals, self.fs):
+                f, t, Zxx = stft(signal, fs=fs, nperseg=nperseg, noverlap=noverlap)
+
+                if np.max(np.abs(np.abs(Zxx))) > maxi:
+                    maxi = np.max(np.abs(Zxx))
+
+                if np.min(np.abs(np.abs(Zxx))) < mini:
+                    mini = np.min(np.abs(Zxx))
+
+            for i, signal, fs in zip(range(self.nb), self.signals, self.fs):
+                f, t, Zxx = stft(signal, fs=fs, nperseg=nperseg, noverlap=noverlap)
+            
+                axes = ax[i].pcolormesh(t, f, np.abs(Zxx), shading='gouraud', vmin=mini, vmax=maxi)
+
+        else:
+            for i, signal, fs in zip(range(self.nb), self.signals, self.fs):
+                f, t, Zxx = stft(signal, fs=fs, nperseg=nperseg, noverlap=noverlap)
+                    
+                axes = ax[i].pcolormesh(t, f, np.abs(Zxx), shading='gouraud')
+
+        plt.colorbar(axes)
+            
+        ax[i].set_title('STFT Magnitude')
+        ax[i].set_ylabel('Frequency [Hz]')
+        ax[i].set_xlabel('Time [sec]')
+        ax[i].grid(True)
+
+        if type(titles) == None:
+                ax[i].set_title('Signal {}'.format(i+1))
+
+        else:
+            ax[i].set_title(titles[i])
+
+        self.dic[i]['stft'] = {'f': f, 't': t, 'Zxx': Zxx}
+
+
+
+    def psd(self, nperseg=256, noverlap=0, ax = None, titles = None, samescale = False):
+
+        maxi = -np.inf
+        mini = np.inf
+
+        for i, signal, fs in zip(range(self.nb), self.signals, self.fs):
+            f, Pxx = welch(signal, fs=fs, nperseg=nperseg, noverlap=noverlap)
+
+            if type(ax) == None:
+                fig, ax = plt.subplots(1, self.nb)
+            
+            Pxx_dB = 10*np.log10(Pxx/self.I0)
+
+            ax[i].plot(f, Pxx_dB)
+            ax[i].set_title('PSD')
+            ax[i].set_ylabel('Power/Frequency [dB/Hz]')
+            ax[i].set_xlabel('Frequency [Hz]')
+            ax[i].grid(True)
+
+            if type(titles) == None:
+                ax[i].set_title('Signal {}'.format(i+1))
+
+            else:
+                ax[i].set_title(titles[i])
+
+            self.dic[i]['psd'] = {'f': f, 'Pxx': Pxx}
+
+            if np.max(Pxx_dB) > maxi:
+                maxi = np.max(Pxx_dB)
+
+            
+            if np.min(Pxx_dB) < mini:
+                mini = np.min(Pxx_dB)
+
+        for i in range(self.nb):
+            if samescale:
+                ax[i].set_ylim(mini, 0.95*maxi)
+
+        for i in range(self.nb):
+            ax[i].axvline(x=500, color='r', linestyle='--', alpha=0.5)
+
+
+
+    def fft(self, ax = None, titles = None, samescale = False):
+
+        maxi = -np.inf
+        mini = np.inf
+
+        for i, signal, fs in zip(range(self.nb), self.signals, self.fs):
+            N = len(signal)
+            T = 1/fs
+            yf = fft(signal)
+            xf = fftfreq(N, T)
+            xf = fftshift(xf)
+            yplot = fftshift(yf)
+
+            if type(ax) == None:
+                fig, ax = plt.subplots(1, self.nb)
+
+            ax[i].plot(xf, 1.0/N * np.abs(yplot))
+            ax[i].set_title('FFT')
+            ax[i].set_ylabel('Magnitude')
+            ax[i].set_xlabel('Frequency [Hz]')
+            ax[i].axvline(x=500, color='r', linestyle='--', alpha=0.5)
+            ax[i].set_xlim(-10, fs/2)
+            ax[i].grid(True)
+
+            self.dic[i]['fft'] = {'f': xf, 'y': 1.0/N*yplot}
+
+            if np.max(1.0/N * np.abs(yplot)) > maxi:
+                maxi = np.max(1.0/N * np.abs(yplot))
+
+            
+            if np.min(1.0/N * np.abs(yplot)) < mini:
+                mini = np.min(1.0/N * np.abs(yplot))
+
+        for i in range(self.nb):
+            if samescale:
+                ax[i].set_ylim(mini, 1.05*maxi)
+
+            
 def plot_spectrogram(psd, ax, title = None, find_peak = False, threshold = 1, peak_line = '', v_line = [], x_lim = [], y_lim = []):
     '''
     Plot the spectrogram of a PSD with a zoom on the frequencies between low and high
@@ -97,7 +445,6 @@ def plot_spectrogram(psd, ax, title = None, find_peak = False, threshold = 1, pe
             return idx, freq
     
     return
-
 
 def plot_fft(fftdata, fftfreq, ax, title = None, find_peak = False, threshold = 1, peak_line = '', v_line = [], x_lim = [], y_lim = []):
     '''
@@ -213,7 +560,7 @@ def plot_fft(fftdata, fftfreq, ax, title = None, find_peak = False, threshold = 
     
     return
 
-def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 16384, duration = 4096, steps = False):
+def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 16384, duration = 4096, steps = False, base_noise = None):
     '''
     Generate a list of peaks with the frequency, the Q factor and the amplitude of the peak.
 
@@ -229,7 +576,7 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
         The amplitudes of the peaks in dB.
 
     - correction (optional): bool
-        A boolean indicating whether to correct the frequency factor of the peaks with linear regression appoximation.
+        A boolean indicating whether to correct the frequency factor of the peaks with linear regression approximation.
 
     - fs (optional): int
         The sampling frequency in Hertz.
@@ -240,6 +587,9 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
     - steps (optional): bool
         A boolean indicating whether to show intermediate steps.
         Careful, it might take a while
+    
+    - base_noise (optional): array
+        The base noise of the signal. If not provided, it will be generated randomly with an amplitude of 1e-8 with a gaussian distribution.
 
     Returns
     -------
@@ -254,7 +604,10 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
     T = 1 / fs
     T2 = np.power(T, 2)
 
-    base_noise = 1e-8*np.random.randn(duration*fs)
+    n = duration*fs
+
+    if base_noise is None:
+        base_noise = 1e-8*np.random.randn(n)
     
     signal = np.zeros_like(base_noise)
 

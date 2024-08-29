@@ -2,9 +2,10 @@ data/
 models/__pycache__
 metrics/__pycache__
 utils/__pycache__
-__pycache__
 .exp/
 exp/
-result/
 model/
+__pycache__/
+result/
 nohup.out
+
