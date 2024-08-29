@@ -91,6 +91,8 @@ parser.add_argument('--decompose', type=bool,default=False)
 
 args = parser.parse_args()
 
+
+
 class DataLoaderH(object):
     # train and valid is the ratio of training set and validation set. test = 1 - train - valid
     def __init__(self, file_name_with, file_name_without,  train, valid, horizon, window, normalize=2):
@@ -371,31 +373,43 @@ class Exp(Exp_Basic):
 
         return loss/(data.m*n)
 
-
-if not args.long_term_forecast:
-    args.concat_len = args.window_size - args.horizon
-
 torch.manual_seed(4321)  # reproducible
 torch.cuda.manual_seed_all(4321)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True  # Can change it to False --> default: False
 torch.backends.cudnn.enabled = True
 
-print(args)
 
-Exp=Exp
-exp=Exp(args)
-
+if not args.long_term_forecast:
+    args.concat_len = args.window_size - args.horizon
 
 
-data=exp._get_data()
-before_train = datetime.now().timestamp()
-print("===================Normal-Start=========================")
-normalize_statistic = exp.train()
-after_train = datetime.now().timestamp()
-print(f'Training took {(after_train - before_train) / 60} minutes')
-print("===================Normal-End=========================")
-np.save('result/train_error.txt', exp.train_error)
-np.save('result/test_error.txt', exp.test_error)
-torch.save({'model': exp.model}, 'model/scinet_500Hz.pt')
+kernels = [8, 16, 32]
+groups = [1, 2, 5]
+levels = [1, 2]
+
+for kernel in kernels:
+    for group in groups:
+        for level in levels:
+
+            args.kernel = kernel
+            args.groups = group
+            args.levels = level
+
+            Exp=Exp
+            exp=Exp(args)
+
+           
+
+            data=exp._get_data()
+            before_train = datetime.now().timestamp()
+            print("===================Normal-Start=========================")
+            print(f'kernel: {args.kernel}, groups: {args.groups}, levels: {args.levels}')
+            normalize_statistic = exp.train()
+            after_train = datetime.now().timestamp()
+            print(f'Training took {(after_train - before_train) / 60} minutes')
+            print("===================Normal-End=========================")
+            np.savetxt(f'result/train_error_k_{args.kernel}_g_{args.groups}l_{args.levels}.txt', exp.train_error)
+            np.savetxt(f'result/test_error_k_{args.kernel}_g_{args.groups}l_{args.levels}.txt', exp.test_error)
+            torch.save({'model': exp.model}, f'model/scinet_500Hz_k_{args.kernel}_g_{args.groups}_l_{args.levels}.pt')
 
