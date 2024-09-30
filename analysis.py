@@ -143,7 +143,7 @@ class ComparingSignals():
         for i in range(self.nb):
             self.dic[i] = {}
 
-    def summary(self, nperseg=256, noverlap=0, titles = [], samescale = False):
+    def summary(self, nperseg=256, noverlap=0, titles = None, samescale = False):
         fig, ax = plt.subplots(5, self.nb, figsize=(6*self.nb, 6*self.nb))
 
         self.plot(ax=ax[0, :], titles=titles, samescale = samescale)
@@ -252,13 +252,16 @@ class ComparingSignals():
                 f, t, Zxx = stft(signal, fs=fs, nperseg=nperseg, noverlap=noverlap)
                     
                 axes = ax[i].pcolormesh(t, f, np.abs(Zxx), shading='gouraud')
-
-        plt.colorbar(axes)
-            
-        ax[i].set_title('STFT Magnitude')
-        ax[i].set_ylabel('Frequency [Hz]')
-        ax[i].set_xlabel('Time [sec]')
-        ax[i].grid(True)
+                #adding colorbar
+                divider = make_axes_locatable(ax[i])
+                cax = divider.append_axes('right', size='5%', pad=0.05)
+                
+                plt.colorbar(axes)
+                    
+                ax[i].set_title('STFT Magnitude')
+                ax[i].set_ylabel('Frequency [Hz]')
+                ax[i].set_xlabel('Time [sec]')
+                ax[i].grid(True)
 
         if type(titles) == None:
                 ax[i].set_title('Signal {}'.format(i+1))
@@ -308,8 +311,8 @@ class ComparingSignals():
             if samescale:
                 ax[i].set_ylim(mini, 0.95*maxi)
 
-        for i in range(self.nb):
-            ax[i].axvline(x=500, color='r', linestyle='--', alpha=0.5)
+        #for i in range(self.nb):
+            #ax[i].axvline(x=500, color='r', linestyle='--', alpha=0.5)
 
 
 
@@ -333,7 +336,7 @@ class ComparingSignals():
             ax[i].set_title('FFT')
             ax[i].set_ylabel('Magnitude')
             ax[i].set_xlabel('Frequency [Hz]')
-            ax[i].axvline(x=500, color='r', linestyle='--', alpha=0.5)
+            #ax[i].axvline(x=500, color='r', linestyle='--', alpha=0.5)
             ax[i].set_xlim(-10, fs/2)
             ax[i].grid(True)
 
@@ -349,7 +352,6 @@ class ComparingSignals():
         for i in range(self.nb):
             if samescale:
                 ax[i].set_ylim(mini, 1.05*maxi)
-
             
 def plot_spectrogram(psd, ax, title = None, find_peak = False, threshold = 1, peak_line = '', v_line = [], x_lim = [], y_lim = []):
     '''
@@ -561,45 +563,6 @@ def plot_fft(fftdata, fftfreq, ax, title = None, find_peak = False, threshold = 
     return
 
 def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 16384, duration = 4096, steps = False, base_noise = None):
-    '''
-    Generate a list of peaks with the frequency, the Q factor and the amplitude of the peak.
-
-    Parameters
-    ----------
-    - frequency_tab: array
-        The frequencies of the peaks.
-
-    - Q_tab: array
-        The Q factors of the peaks.
-
-    - amplitude_tab: array
-        The amplitudes of the peaks in dB.
-
-    - correction (optional): bool
-        A boolean indicating whether to correct the frequency factor of the peaks with linear regression approximation.
-
-    - fs (optional): int
-        The sampling frequency in Hertz.
-
-    - duration (optional): int
-        The duration of the data in seconds.
-
-    - steps (optional): bool
-        A boolean indicating whether to show intermediate steps.
-        Careful, it might take a while
-    
-    - base_noise (optional): array
-        The base noise of the signal. If not provided, it will be generated randomly with an amplitude of 1e-8 with a gaussian distribution.
-
-    Returns
-    -------
-    signal: array
-        The signal of the peaks with random noise
-
-    a plot of the PSD of the signal with the peaks and the "subsignals" for every peak in frequency if steps is True.
-    '''
-    
-    _, slope, intercept = np.loadtxt("shift/coeff.txt")
 
     T = 1 / fs
     T2 = np.power(T, 2)
@@ -610,7 +573,7 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
         base_noise = 1e-8*np.random.randn(n)
     
     signal = np.zeros_like(base_noise)
-
+    signal_tab = []
     res = 2**21
 
     f, Pxx = welch(base_noise, fs=fs, nperseg = res)
@@ -624,15 +587,54 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
         plt.plot(f, Pxx_dB, label = 'Base noise', linewidth=0.5, color = "tab:green")
 
     for i in range(len(frequency_tab)):
+        Q = Q_tab[i]*1e4
+        amplitude = amplitude_tab[i]
+        f_compute = frequency_tab[i]
         if correction:
-            w0 = ((1-slope)*frequency_tab[i] - intercept) * 2 * np.pi
+            boolean = True
+            w0 = frequency_tab[i] * 2 * np.pi
+            j = 0
+            lr = 1
+            while boolean:
+
+                w02 = np.power(w0, 2)
+
+                Q = Q_tab[i]*1e4
+                amplitude = amplitude_tab[i]
+
+
+                b = [T2*Q, 2*T2*Q, T2*Q]
+                a = [4*Q + 2*T*w0 + T2*Q*w02, -8*Q + 2*T2*Q*w02, 4*Q - 2*T*w0 + T2*Q*w02]
+
+                noise = np.random.randn(200*fs)
+
+                fsignal = filtfilt(b, a, noise)
+
+                f, Pxx = welch(fsignal, fs=fs, nperseg = res)
+
+                
+                true_f = f[np.argmax(Pxx)]
+
+
+                
+                if np.abs(true_f - frequency_tab[i]) < 0.001 or j > 20:
+                    boolean = False
+                    if j > 20:
+                        print("The algorithm did not converge and f =", true_f)
+                
+                else:
+                    f_compute = (f_compute + lr*(frequency_tab[i] - true_f))
+                    w0 = f_compute * 2 * np.pi
+                    lr *= 0.95
+                    j += 1
+                
+        
 
         else: 
             w0 = frequency_tab[i] * 2 * np.pi
 
         w02 = np.power(w0, 2)
-        Q = Q_tab[i]*1e4
-        amplitude = amplitude_tab[i]
+
 
         b = [T2*Q, 2*T2*Q, T2*Q]
         a = [4*Q + 2*T*w0 + T2*Q*w02, -8*Q + 2*T2*Q*w02, 4*Q - 2*T*w0 + T2*Q*w02]
@@ -664,6 +666,7 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
                 plt.plot(f, Pxx_dB, color = "tab:orange", linewidth=0.5, linestyle = '--')
 
         signal += fsignal
+        signal_tab.append(fsignal)
 
     if steps:
         f, Pxx = welch(signal+base_noise, fs=fs, nperseg = res)
@@ -678,4 +681,4 @@ def peak_generator(frequency_tab, Q_tab, amplitude_tab, correction = True, fs = 
         plt.grid()
         plt.show()    
 
-    return signal, base_noise, average
+    return signal_tab, base_noise, average

@@ -72,7 +72,7 @@ parser.add_argument('--weight_decay',type=float,default=0.00001,help='weight dec
 parser.add_argument('--epochs',type=int,default=50,help='')
 parser.add_argument('--lradj', type=int, default=1,help='adjust learning rate')
 parser.add_argument('--save_path', type=str, default='exp/financial_checkpoints/')
-parser.add_argument('--model_name', type=str, default='SCINet')
+parser.add_argument('--model_name', type=str, default='model/SCINet.pt')
 
 ### -------  model settings --------------  
 parser.add_argument('--hidden-size', default=1.0, type=float, help='hidden channel of module')# H, EXPANSION RATE
@@ -81,8 +81,8 @@ parser.add_argument('--kernel', default=8, type=int, help='kernel size')#k kerne
 parser.add_argument('--dilation', default=1, type=int, help='dilation')
 parser.add_argument('--positionalEcoding', type = bool , default=False)
 parser.add_argument('--dropout', type=float, default=0)
-parser.add_argument('--groups', type=int, default=1)
-parser.add_argument('--levels', type=int, default=2)
+parser.add_argument('--groups', type=int, default=5)
+parser.add_argument('--levels', type=int, default=1)
 parser.add_argument('--num_decoder_layer', type=int, default=2)
 parser.add_argument('--stacks', type=int, default=1)
 parser.add_argument('--long_term_forecast', action='store_true', default=False)
@@ -210,7 +210,7 @@ def STFTLoss(forecast, target, n_fft=64, hop_length=None):
         stft_forecast = torch.stft(forecast[:, :, i], n_fft=n_fft, hop_length=hop_length, return_complex=True)
         stft_target = torch.stft(target[:, :, i], n_fft=n_fft, hop_length=hop_length, return_complex=True)
         loss[i] = torch.mean(torch.abs(stft_forecast - stft_target))
-    return 1e12*loss.mean()
+    return 1e11*loss.mean()
 
 def normal_std(x):
     return x.std() * np.sqrt((len(x) - 1.) / (len(x)))
@@ -230,7 +230,10 @@ class Exp(Exp_Basic):
     def _build_model(self):
         self.input_dim = self.args.input_dim
 
-        if self.args.decompose:
+        if self.args.resume:
+            model = torch.load(self.args.model_name)['model']
+
+        elif self.args.decompose:
             model = SCINet_decomp(
                 output_len=self.args.horizon,
                 input_len=self.args.window_size,
@@ -290,11 +293,8 @@ class Exp(Exp_Basic):
         save_path = os.path.join(self.args.save_path, self.args.model_name)
         if not os.path.exists(save_path):
             os.makedirs(save_path)
-
-        if self.args.resume:
-            self.model, lr, epoch_start = load_model(self.model, save_path, model_name=self.args.dataset_name, horizon=self.args.horizon)
-        else:
-            epoch_start = 0
+        
+        epoch_start = 0
         
         
         self.train_error = []
@@ -307,7 +307,6 @@ class Exp(Exp_Basic):
             self.model.train()
             n_samples = 0
             final_loss = 0
-            min_loss = 0
 
             best_test_loss = 10000000
 
@@ -335,8 +334,6 @@ class Exp(Exp_Basic):
 
                 final_loss  += loss.item()
 
-                if self.args.stacks == 2:
-                    min_loss  += loss_m.item()
                 n_samples += (forecast.size(0) * data.m)
                 grad_norm = optim.step()
 
@@ -383,33 +380,34 @@ torch.backends.cudnn.enabled = True
 if not args.long_term_forecast:
     args.concat_len = args.window_size - args.horizon
 
-
-kernels = [8, 16, 32]
-groups = [1, 2, 5]
-levels = [1, 2]
-
+kernels = [8, 16, 32, 64]
+levels = [1, 2, 3, 4]
+stacks = [1]
 for kernel in kernels:
-    for group in groups:
-        for level in levels:
-
+    for level in levels:
+        for stack in stacks:
             args.kernel = kernel
-            args.groups = group
             args.levels = level
+            args.stacks = stack
+
+
+            args.window_size = 2048
+            args.horizon = 2048
 
             Exp=Exp
             exp=Exp(args)
 
-           
+
 
             data=exp._get_data()
             before_train = datetime.now().timestamp()
+            print("Training with kernel: ", kernel, " level: ", level, " stacks: ", stack)
             print("===================Normal-Start=========================")
-            print(f'kernel: {args.kernel}, groups: {args.groups}, levels: {args.levels}')
             normalize_statistic = exp.train()
             after_train = datetime.now().timestamp()
             print(f'Training took {(after_train - before_train) / 60} minutes')
             print("===================Normal-End=========================")
-            np.savetxt(f'result/train_error_k_{args.kernel}_g_{args.groups}l_{args.levels}.txt', exp.train_error)
-            np.savetxt(f'result/test_error_k_{args.kernel}_g_{args.groups}l_{args.levels}.txt', exp.test_error)
-            torch.save({'model': exp.model}, f'model/scinet_500Hz_k_{args.kernel}_g_{args.groups}_l_{args.levels}.pt')
+            np.savetxt(f'result/report/full/train_error_kernel_{kernel}_level_{level}_stacks_[1]_.txt', exp.train_error)
+            np.savetxt(f'result/report/full/test_error_kernel_{kernel}_level_{level}_stacks_[1]_.txt', exp.test_error)
+            torch.save({'model': exp.model}, f'model/report/full/scinet_kernel_{kernel}_level_{level}_stacks_[1]_.pt')
 
