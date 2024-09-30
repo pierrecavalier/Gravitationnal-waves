@@ -16,7 +16,7 @@ We use the [SCINet](https://github.com/cure-lab/SCINet) developped in 2020 to re
 
 ## Results
 
-SCINet reduces thermal suspension noise on a peak, but fails to accurately obtain the initial signal. More results are provided in `result.ipynb` or in the [report](report/Report Cavalier Pierre.pdf)
+SCINet reduces thermal suspension noise on a peak, but fails to accurately obtain the initial signal. More results are provided in `result.ipynb` or in the [report](https://github.com/pierrecavalier/Gravitationnal-waves/report/Report_Cavalier_Pierre.pdf).
 
 <p align="center">
     <img src="image/signals.png" alt="Result">
