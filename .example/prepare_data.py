@@ -29,7 +29,7 @@ signal, base, I0 = peak_generator(args.frequencies, args.qvalues, args.amplitude
 
 signals = np.sum(signal, axis=0)
 
-decimated_signal = decimate(signals, 8)
+decimated_signal = decimate(signals+base, 8)
 decimated_base = decimate(base, 8)
 
 num_samples = args.nb_sample
