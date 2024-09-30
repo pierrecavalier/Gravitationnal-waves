@@ -380,8 +380,8 @@ torch.backends.cudnn.enabled = True
 if not args.long_term_forecast:
     args.concat_len = args.window_size - args.horizon
 
-kernels = [8, 16, 32, 64]
-levels = [1, 2, 3, 4]
+kernels = [8]
+levels = [2]
 stacks = [1]
 for kernel in kernels:
     for level in levels:
@@ -407,7 +407,7 @@ for kernel in kernels:
             after_train = datetime.now().timestamp()
             print(f'Training took {(after_train - before_train) / 60} minutes')
             print("===================Normal-End=========================")
-            np.savetxt(f'result/report/full/train_error_kernel_{kernel}_level_{level}_stacks_[1]_.txt', exp.train_error)
-            np.savetxt(f'result/report/full/test_error_kernel_{kernel}_level_{level}_stacks_[1]_.txt', exp.test_error)
-            torch.save({'model': exp.model}, f'model/report/full/scinet_kernel_{kernel}_level_{level}_stacks_[1]_.pt')
+            np.savetxt(f'result/report/full/train_error_kernel_{kernel}_level_{level}_stacks_{stack}_.txt', exp.train_error)
+            np.savetxt(f'result/report/full/test_error_kernel_{kernel}_level_{level}_stacks_{stack}_.txt', exp.test_error)
+            torch.save({'model': exp.model}, f'model/report/full/scinet_kernel_{kernel}_level_{level}_stacks_{stack}_.pt')
 
