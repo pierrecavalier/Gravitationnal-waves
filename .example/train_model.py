@@ -36,8 +36,8 @@ parser = argparse.ArgumentParser(description='SCINet on financial datasets')
 ### -------  dataset settings --------------
 parser.add_argument('--input_dim', type=str, default=50)
 parser.add_argument('--dataset_name', type=str, default="50000x50_500Hz")
-parser.add_argument('--X', type=str, default='/home/pierre/Gravitationnal-waves/.example/data/X_data_sample.txt')
-parser.add_argument('--Y', type=str, default='/home/pierre/Gravitationnal-waves/.example/data/Y_data_sample.txt')
+parser.add_argument('--X', type=str, default='./data/X_data_sample.txt')
+parser.add_argument('--Y', type=str, default='./data/Y_data_sample.txt')
 parser.add_argument('--normalize', type=int, default=2)
 
 ### -------  device settings --------------
@@ -69,9 +69,9 @@ parser.add_argument('--num_nodes',type=int,default=8,help='number of nodes/varia
 parser.add_argument('--batch_size',type=int,default=16,help='batch size')
 parser.add_argument('--lr',type=float,default=9e-3,help='learning rate')
 parser.add_argument('--weight_decay',type=float,default=0.00001,help='weight decay rate')
-parser.add_argument('--epochs',type=int,default=1,help='')
+parser.add_argument('--epochs',type=int,default=50,help='')
 parser.add_argument('--lradj', type=int, default=1,help='adjust learning rate')
-parser.add_argument('--save_path', type=str, default='exp/financial_checkpoints/')
+parser.add_argument('--save_path', type=str, default='./checkpoints/')
 parser.add_argument('--model_name', type=str, default='model/SCINet.pt')
 
 ### -------  model settings --------------  
@@ -384,6 +384,8 @@ level = args.levels
 stack = args.stacks 
 
 
+os.makedirs("./checkpoints", exist_ok=True)
+
 Exp=Exp
 exp=Exp(args)
 
@@ -397,7 +399,12 @@ normalize_statistic = exp.train()
 after_train = datetime.now().timestamp()
 print(f'Training took {(after_train - before_train) / 60} minutes')
 print("===================Normal-End=========================")
-np.savetxt(f'/home/pierre/Gravitationnal-waves/.example/result/train_error_kernel_{kernel}_level_{level}_stacks_{stack}_.txt', exp.train_error)
-np.savetxt(f'/home/pierre/Gravitationnal-waves/.example/result/test_error_kernel_{kernel}_level_{level}_stacks_{stack}_.txt', exp.test_error)
-torch.save({'model': exp.model}, f'/home/pierre/Gravitationnal-waves/.example/model/scinet_kernel_{kernel}_level_{level}_stacks_{stack}_.pt')
+
+os.makedirs("./result", exist_ok=True)
+np.savetxt(f'./result/train_error_kernel_{kernel}_level_{level}_stacks_{stack}_.txt', exp.train_error)
+np.savetxt(f'./result/test_error_kernel_{kernel}_level_{level}_stacks_{stack}_.txt', exp.test_error)
+
+os.makedirs("./model", exist_ok=True)
+torch.save({'model': exp.model}, f'./model/scinet_kernel_{kernel}_level_{level}_stacks_{stack}_.pt')
+
 

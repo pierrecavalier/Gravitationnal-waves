@@ -103,12 +103,12 @@ class DataLoaderH(object):
 
 parser = argparse.ArgumentParser(description='Peak generator')
 ### -------  settings --------------
-parser.add_argument('--model', type=str, default='/home/pierre/Gravitationnal-waves/.example/model/scinet_kernel_8_level_2_stacks_1_.pt')
-parser.add_argument('--nb_sample', type=int, default=50, help='Number of different signals') #Parameters of the model itself
+parser.add_argument('--model', type=str, default='./model/scinet_kernel_8_level_2_stacks_1_.pt')
+parser.add_argument('--nb_sample', type=int, default=50, help='Number of different signals') #Parameters of the model itself (look inside .pt)
 parser.add_argument('--size', type=int, default=2048, help='Size of one signal')
-parser.add_argument('--timeseries', type=str, default='/home/pierre/Gravitationnal-waves/.example/data/gw_test.txt')
+parser.add_argument('--timeseries', type=str, default='./data/gw_test.txt')
 parser.add_argument('--amplitude', type=float, default=1e-8) #Expected amplitude of the signal to be 1e-8 (this part of the code should be modified)
-parser.add_argument('--output', type=str, default='/home/pierre/Gravitationnal-waves/.example/data/gw_test_reconstructed.txt')
+parser.add_argument('--output', type=str, default='./data/gw_test_reconstructed.txt')
 args = parser.parse_args()
 
 signal = np.loadtxt(args.timeseries, delimiter=',')

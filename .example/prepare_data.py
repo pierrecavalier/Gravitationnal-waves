@@ -45,5 +45,6 @@ for i in range(num_samples):
     Y_data[:,i] = decimated_base[start:end]
 
 name  = args.name
-np.savetxt('/home/pierre/Gravitationnal-waves/.example/data/X' + name + '.txt', X_data, delimiter=',')
-np.savetxt('/home/pierre/Gravitationnal-waves/.example/data/Y' + name + '.txt', Y_data, delimiter=',')
+os.makedirs("./data", exist_ok=True)
+np.savetxt('./data/X' + name + '.txt', X_data, delimiter=',')
+np.savetxt('./data/Y' + name + '.txt', Y_data, delimiter=',')
