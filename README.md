@@ -36,3 +36,5 @@ Generate your own dataset using `data_generator.ipynb`, you can try several para
 Example of use:
 
 ` python scinet.py --X path_to_X_dataset --Y path_to_Y_dataset --epochs 200`
+
+There is a folder .example containing three python scripts that allows the user to generate a signal with a suspension thermal noise peak, train a model on it, and then interfere a given timeserie using SCINet
