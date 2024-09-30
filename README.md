@@ -35,4 +35,4 @@ Generate your own dataset using `data_generator.ipynb`, you can try several para
 
 Example of use:
 
-`python scinet.py --X path_to_X_dataset --Y path_to_Y_dataset --epochs 200`
+` python scinet.py --X path_to_X_dataset --Y path_to_Y_dataset --epochs 200`
