@@ -55,6 +55,7 @@ Next steps suggested in the report: train on simulated KAGRA noise instead of Ga
 | `Tutorials/` | Notebooks from the [Gravitational Wave Open Data Workshop 2024](https://gwosc.org/odw/odw2024) (open data and GWpy, matched filtering with PyCBC, parameter estimation with Bilby); not my material |
 | `env.yml` | Conda environment |
 | `report/Report_Cavalier_Pierre.pdf` | Internship report |
+| `report/Slides_Cavalier_Pierre.pdf` | Internship presentation slides |
 
 ## Usage
 
@@ -76,7 +77,8 @@ The `.example/` folder holds three scripts: `prepare_data.py` generates a signal
 
 ## Report
 
-[Internship report (PDF, English)](report/Report_Cavalier_Pierre.pdf)
+- [Internship report (PDF, English)](report/Report_Cavalier_Pierre.pdf)
+- [Presentation slides (PDF, English)](report/Slides_Cavalier_Pierre.pdf): 36 slides covering gravitational-wave detection, the violin modes, SCINet and the results, with an annex on the strain and the dataset generation
 
 ## References
 
