@@ -1,40 +1,90 @@
-# Reducing suspension thermal noise in Gravitational Waves interferometers using a Sample Convolution and Interaction Network (SCINet)
+# Reducing suspension thermal noise in gravitational-wave interferometers with SCINet
 
-Internship done at Tokyo City University focusing on removing the Suspension Thermal Noise (also know as violin noise) from the gravitationnal waves detector and more specifically the KAGRA detector.
+Research internship at Tokyo City University (Gravitational Wave Physics and Astronomy / Data Science group), June to September 2024, as part of the MSc Mathematics & Artificial Intelligence at Université Paris-Saclay. Supervised by Prof. Hirotaka Takahashi and Marco Meyer-Conde. The work targets the KAGRA detector.
 
-These noises correspond to the oscillations of the suspensions in the detector. They are not constant over time, but are characterized by a peak at a given frequency.
+<p align="center">
+  <img src="image/violin_kagra.png" width="800" alt="KAGRA amplitude spectral density; the violin-mode bands are shaded in cyan">
+</p>
 
-They are located in the blue zones of the following ASD (square root of PSD):
+## Question
 
-![Thermal Suspension noise](image/violin_kagra.png)
+KAGRA's mirrors hang from multi-stage suspensions that isolate them from seismic noise. The suspension wires add their own resonances: the "violin modes", groups of about thirty narrow, high peaks per harmonic (the first harmonic sits between about 172 and 186 Hz; cyan bands above). Their amplitude changes over time, so they cannot simply be subtracted, and a notch filter would also delete any astrophysical signal at those frequencies.
 
-## Methods
+Can a neural network remove a violin peak from the strain time series while leaving the rest of the signal, including a gravitational wave, intact?
 
-We use the [SCINet](https://github.com/cure-lab/SCINet) developped in 2020 to reduce this noise without altering the original signal.
+## Approach
 
-![Scinet](image/scinet.png)
+- **Synthetic data.** A violin peak is modelled as a damped harmonic oscillator driven by Gaussian noise, discretised with a bilinear transform (following Finn & Mukherjee, 2001). The input is Gaussian base noise plus a peak at 173 Hz (the first peak of KAGRA's first harmonic); the ground truth is the same noise without the peak. Signals are decimated from 16384 Hz to 2048 Hz.
+- **Model.** [SCINet](https://github.com/cure-lab/SCINet) (Liu et al., 2022), a time-series network that recursively splits the sequence into odd and even samples and lets the two halves exchange information. It is used here with equal input and output lengths, to rewrite the signal rather than forecast it.
+- **Loss.** The L1 distance between the short-time Fourier transforms of the output and the ground truth. It focuses on the peak, follows it over time, and penalises any change at other frequencies.
+- **Training.** 500,000 samples (about 244 s), 70/30 train/test split, batch size 16, learning rate 0.009. Stacking two SCINets overfitted. The chosen model has 1 stack, 2 levels and kernel size 8, trained for 200 epochs (it converges after about 100).
+
+<p align="center">
+  <img src="image/scinet.png" width="800" alt="SCINet architecture: SCI-Block, SCINet tree, stacked SCINet">
+</p>
 
 ## Results
 
-SCINet reduces thermal suspension noise on a peak, but fails to accurately obtain the initial signal. More results are provided in `result.ipynb` or in the [report](https://github.com/pierrecavalier/Gravitationnal-waves/report/Report_Cavalier_Pierre.pdf).
+All results are on synthetic data.
+
+- **One peak (173 Hz).** SCINet removes the peak and adds no new peaks at other frequencies. The signal-to-noise ratio of the peak drops sharply on every test sample, with no outliers. The peak is slightly over-corrected: the output at 173 Hz falls below the ground truth.
+- **Two close peaks (173 Hz and 174 Hz).** Both peaks are reduced, but small artefacts appear around 172 Hz. This matters because KAGRA has about 30 peaks per harmonic.
+- **Gravitational wave injected.** A GW150914 template was added on top of the noise and the 173 Hz peak. After SCINet the peak is gone, and the matched-filter SNR of the injected signal is **47.9 vs 48.2** without the peak, found at the same time (26 s), so no time shift is introduced.
 
 <p align="center">
-    <img src="image/signals.png" alt="Result">
+  <img src="image/signals.png" width="500" alt="FFT magnitude around 173 Hz: original signal, SCINet output and ground truth">
 </p>
 
-## How to use it:
+Next steps suggested in the report: train on simulated KAGRA noise instead of Gaussian noise, and handle the ~30 KAGRA peaks in small groups with separate models.
 
-- `data_generator.ipynb` is used to generate an artificial signal containing peaks of desired width, amplitude and frequency.
-- `kagra.ipynb` generates the peaks of the first harmonics in KAGRA's ASD.
-- `add_gw.ipynb` and `process_gwpy` allow to generate a template of gravitationnal wave, add it to a violin peak and process it with SCINet
-- `result.ipynb` provides a lot a different results on SCINet processing, with SNR or signal analysis
+## Repository structure
 
-### Run your own model
+| Path | Content |
+| --- | --- |
+| `data generator.ipynb` | Generates synthetic signals with violin peaks of chosen frequency, width and amplitude |
+| `kagra.ipynb` | Generates the peaks of the first harmonics of KAGRA's ASD |
+| `double_peak.ipynb` | Two-peak experiments |
+| `add_gw.ipynb` | Adds a GW150914 template to base noise and a violin peak |
+| `process_gwpy.ipynb` | Processes the data generated by `add_gw.ipynb` with SCINet |
+| `results.ipynb` | SNR and signal analysis of the SCINet output |
+| `scinet.py` | Training script |
+| `analysis.py` | Signal generation and plotting helpers (PSD, STFT, FFT) |
+| `models/`, `experiments/`, `metrics/`, `utils/` | SCINet implementation and utilities |
+| `model/first_scinet.pt` | A trained model |
+| `.example/` | Three standalone scripts: `prepare_data.py`, `train_model.py`, `inference.py` |
+| `Tutorials/` | Notebooks from the [Gravitational Wave Open Data Workshop 2024](https://gwosc.org/odw/odw2024) (open data and GWpy, matched filtering with PyCBC, parameter estimation with Bilby); not my material |
+| `env.yml` | Conda environment |
+| `report/Report_Cavalier_Pierre.pdf` | Internship report |
 
-Generate your own dataset using `data_generator.ipynb`, you can try several parameters by modifying `scinet.py` to have the best Test loss
+## Usage
 
-Example of use:
+Create the environment:
 
-` python scinet.py --X path_to_X_dataset --Y path_to_Y_dataset --epochs 200`
+```
+conda env create -f env.yml
+```
 
-There is a folder .example containing three python scripts that allows the user to generate a signal with a suspension thermal noise peak, train a model on it, and then interfere a given timeserie using SCINet
+Generate a dataset with `data generator.ipynb`, then train a model:
+
+```
+python scinet.py --X path_to_X_dataset --Y path_to_Y_dataset --epochs 200
+```
+
+The other options of `scinet.py` (kernel size, levels, stacks, window size, ...) can be changed to get the best test loss.
+
+The `.example/` folder holds three scripts: `prepare_data.py` generates a signal with a suspension thermal noise peak, `train_model.py` trains a SCINet model on it, and `inference.py` runs a trained model on a given time series.
+
+## Report
+
+[Internship report (PDF, English)](report/Report_Cavalier_Pierre.pdf)
+
+## References
+
+- M. Liu et al., *SCINet: Time Series Modeling and Forecasting with Sample Convolution and Interaction*, 2022. [arXiv:2106.09305](https://arxiv.org/abs/2106.09305)
+- L. S. Finn and S. Mukherjee, *Data conditioning for gravitational wave detectors: A Kalman filter for regressing suspension violin modes*, Phys. Rev. D 63, 062004 (2001). [arXiv:gr-qc/0009012](https://arxiv.org/abs/gr-qc/0009012)
+- H. Abe et al., *Performance of the KAGRA detector during the first joint observation with GEO600 (O3GK)*, PTEP 2023. [doi:10.1093/ptep/ptac093](https://doi.org/10.1093/ptep/ptac093)
+- B. P. Abbott et al., *Observation of Gravitational Waves from a Binary Black Hole Merger*, Phys. Rev. Lett. 116, 061102 (2016).
+
+## Author
+
+Pierre Cavalier · [Portfolio](https://pierrecavalier.fr)
